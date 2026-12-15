@@ -1,0 +1,155 @@
+name: AuthorWrite Upstream Monitor
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: authorwrite-upstream
+  cancel-in-progress: false
+
+jobs:
+  check-upstream:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Check official version
+        id: upstream
+        run: |
+          set -euo pipefail
+
+          log_file="$RUNNER_TEMP/authorwrite-upstream.log"
+          output_file="$RUNNER_TEMP/authorwrite-output"
+
+          bash scripts/check-upstream.sh | tee "$log_file"
+
+          grep -E '^(updated=(true|false)|latest_version=[0-9]+[.][0-9]+[.][0-9]+)$' "$log_file" > "$output_file"
+              "$log_file" > "$output_file"
+
+          [[ "$(grep -c '^updated=' "$output_file")" -eq 1 ]]
+          [[ "$(grep -c '^latest_version=' "$output_file")" -eq 1 ]]
+
+          cat "$output_file" >> "$GITHUB_OUTPUT"
+
+      - name: Check existing update PR
+        if: steps.upstream.outputs.updated == 'true'
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST_VERSION: ${{ steps.upstream.outputs.latest_version }}
+        run: |
+          branch="automation/authorwrite-${LATEST_VERSION}"
+
+          pr_number="$(
+            gh pr list \
+              --state open \
+              --head "$branch" \
+              --json number \
+              --jq '.[0].number // empty'
+          )"
+
+          if [[ -n "$pr_number" ]]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Existing PR: #$pr_number"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build updated package in Arch Linux
+        if: steps.upstream.outputs.updated == 'true' && steps.existing.outputs.exists != 'true'
+        env:
+          LATEST_VERSION: ${{ steps.upstream.outputs.latest_version }}
+        run: |
+          docker run --rm \
+            -e LATEST_VERSION="$LATEST_VERSION" \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            archlinux:latest \
+            bash -euo pipefail -c '
+              pacman -Syu --noconfirm
+
+              pacman -S --needed --noconfirm \
+                base-devel \
+                curl \
+                jq \
+                binutils \
+                libarchive \
+                python
+
+              uid="$(stat -c %u /workspace)"
+              gid="$(stat -c %g /workspace)"
+
+              if ! getent group "$gid" >/dev/null; then
+                groupadd -g "$gid" gha-group
+              fi
+
+              if ! getent passwd "$uid" >/dev/null; then
+                useradd -m -u "$uid" -g "$gid" -s /bin/bash gha-builder
+              fi
+
+              builder="$(getent passwd "$uid" | cut -d: -f1)"
+
+              chown -R "$uid:$gid" /workspace
+
+              su -s /bin/bash - "$builder" -c \
+                "cd /workspace && bash scripts/update-upstream.sh \"$LATEST_VERSION\""
+            '
+
+      - name: Create update branch and Pull Request
+        if: steps.upstream.outputs.updated == 'true' && steps.existing.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST_VERSION: ${{ steps.upstream.outputs.latest_version }}
+        run: |
+          branch="automation/authorwrite-${LATEST_VERSION}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$branch"
+
+          git add PKGBUILD .SRCINFO
+          git diff --cached --check
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "chore: update AuthorWrite to ${LATEST_VERSION}"
+
+          git push --force origin "$branch"
+
+          gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "chore: update AuthorWrite to ${LATEST_VERSION}" \
+            --body "$(cat <<BODY
+          ## Upstream update
+
+          Official Yuewen AuthorWrite version: **${LATEST_VERSION}**
+
+          ### Automated checks
+
+          - Official download API returned the new version.
+          - Official CDN hostname and package filename were checked.
+          - SHA-256 was calculated from the downloaded DEB.
+          - PKGBUILD was updated.
+          - .SRCINFO was regenerated.
+          - Package was built in an Arch Linux container.
+          - Generated package contents and desktop launcher were checked.
+
+          Please review before merging.
+          BODY
+          )"
