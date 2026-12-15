@@ -1,0 +1,66 @@
+name: AuthorWrite Package Build Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: authorwrite-package-build-test
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Build and verify in Arch Linux
+        run: |
+          set -euo pipefail
+
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            archlinux:latest \
+            bash -euo pipefail -c '
+              pacman -Syu --noconfirm
+
+              pacman -S --needed --noconfirm \
+                base-devel \
+                curl \
+                jq \
+                binutils \
+                libarchive \
+                python
+
+              uid="$(stat -c %u /workspace)"
+              gid="$(stat -c %g /workspace)"
+
+              if ! getent group "$gid" >/dev/null; then
+                groupadd -g "$gid" gha-group
+              fi
+
+              if ! getent passwd "$uid" >/dev/null; then
+                useradd -m -u "$uid" -g "$gid" -s /bin/bash gha-builder
+              fi
+
+              builder="$(getent passwd "$uid" | cut -d: -f1)"
+
+              chown -R "$uid:$gid" /workspace
+
+              su -s /bin/bash - "$builder" -c \
+                "cd /workspace && bash scripts/test-current-build.sh"
+            '
+
+      - name: Upload built package
+        uses: actions/upload-artifact@v4
+        with:
+          name: authorwrite-bin-build-${{ github.run_number }}
+          path: authorwrite-bin-*-x86_64.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 14
