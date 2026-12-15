@@ -35,7 +35,6 @@ jobs:
           bash scripts/check-upstream.sh | tee "$log_file"
 
           grep -E '^(updated=(true|false)|latest_version=[0-9]+[.][0-9]+[.][0-9]+)$' "$log_file" > "$output_file"
-              "$log_file" > "$output_file"
 
           [[ "$(grep -c '^updated=' "$output_file")" -eq 1 ]]
           [[ "$(grep -c '^latest_version=' "$output_file")" -eq 1 ]]
