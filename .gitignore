@@ -1,0 +1,25 @@
+# Official installers
+*.deb
+*.deb.part
+*.deb.new
+
+# Built Arch packages
+*.pkg.tar.zst
+*.pkg.tar.xz
+*.pkg.tar.gz
+*.sig
+
+# makepkg directories
+src/
+pkg/
+
+# Local inspection and temporary files
+inspect/
+*.log
+*.tmp
+*.part
+
+# Editor and OS files
+*~
+.DS_Store
+Thumbs.db
