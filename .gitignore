@@ -23,3 +23,7 @@ inspect/
 *~
 .DS_Store
 Thumbs.db
+
+# Local CI artifacts
+/authorwrite-bin-build-*.zip
+/test-build/

@@ -1,6 +1,26 @@
 name: AuthorWrite Package Build Test
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'PKGBUILD'
+      - '.SRCINFO'
+      - 'download.sh'
+      - 'scripts/**'
+      - '.github/workflows/package-build-test.yml'
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'PKGBUILD'
+      - '.SRCINFO'
+      - 'download.sh'
+      - 'scripts/**'
+      - '.github/workflows/package-build-test.yml'
+
   workflow_dispatch:
 
 permissions:
