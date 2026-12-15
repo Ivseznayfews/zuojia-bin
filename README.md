@@ -594,22 +594,22 @@ AUR.
 
 ### 7.2 从 GitHub 构建 / Build from GitHub
 
-中文：GitHub 仓库公开后：
+中文：从 GitHub 仓库构建：
 
 ``` bash
-git clone https://github.com/Ivseznayfews/authorwrite-bin.git
-cd authorwrite-bin
+git clone https://github.com/Ivseznayfews/zuojia-bin.git
+cd zuojia-bin
 sudo pacman -S --needed base-devel curl jq binutils libarchive
 makepkg -si
 ```
 
 `-s` 检查并安装缺失依赖；`-i` 在构建成功后安装生成的软件包。
 
-English: After the GitHub repository is public:
+English: Build from the public GitHub repository:
 
 ``` bash
-git clone https://github.com/Ivseznayfews/authorwrite-bin.git
-cd authorwrite-bin
+git clone https://github.com/Ivseznayfews/zuojia-bin.git
+cd zuojia-bin
 sudo pacman -S --needed base-devel curl jq binutils libarchive
 makepkg -si
 ```
@@ -1147,7 +1147,7 @@ codes, private keys, or personal manuscripts.
 
 **维护者 / Maintainer:** `Ivseznayfews`\
 **GitHub / Repository:**
-`https://github.com/Ivseznayfews/authorwrite-bin`\
+`https://github.com/Ivseznayfews/zuojia-bin`\
 **软件包 / Package:** `authorwrite-bin`\
 **上游软件 / Upstream:** Yuewen AuthorWrite
 
