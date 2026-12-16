@@ -8,13 +8,21 @@ import re
 import subprocess
 import tarfile
 from collections import defaultdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = "opt/作家助手/authorwrite"
-LINK = "usr/bin/authorwrite"
+LINKS = {"usr/bin/authorwrite", "usr/bin/authorwrite-prepare"}
 LAUNCHER = "usr/bin/authorwrite-compat"
 DESKTOP = "usr/share/applications/authorwrite.desktop"
+PIN = "opt/作家助手/upstream"
+FILES = {
+    "download.sh": "opt/作家助手/download.sh",
+    "authorwrite.py": PROGRAM,
+    "authorwrite-compat": LAUNCHER,
+    "authorwrite.desktop": DESKTOP,
+    "authorwrite.svg": "usr/share/icons/hicolor/scalable/apps/authorwrite.svg",
+}
 # Review changes to the compatibility launcher independently of the build recipe.
 LAUNCHER_SHA256 = "ac50d16b58546b7841cf39e5c960136f969d0f3287a260b9b8bbbcb0ab34b47f"
 
@@ -61,9 +69,22 @@ def provenance():
 
 def check_archive(package, src, version):
     # Never extract the archive to disk, invoke a launcher or source package metadata.
+    ver = src["pkgver"][0]
+    deb = f"authorwrite_{ver}_amd64.deb"
+    require(src["source"] == [*FILES, "authorwrite://" + deb] and src["noextract"] == [deb],
+            "Unexpected installer sources.")
+    hashes = src["sha256sums"]
+    require(len(hashes) == len(FILES) + 1 and all(re.fullmatch("[a-f0-9]{64}", h) for h in hashes),
+            "Expected SHA-256 for every installer source and the official DEB.")
+    expected = dict(zip(FILES.values(), hashes[:-1], strict=True))
+    expected[PIN] = hashlib.sha256(f"{ver}\n{hashes[-1]}\n".encode()).hexdigest()
+    metadata = {".BUILDINFO", ".MTREE", ".PKGINFO"}
+    required = set(expected) | metadata | LINKS
+    directories = {str(d) for path in required for d in PurePosixPath(path).parents if str(d) != "."}
     seen = set()
     paths = []
     content = {}
+    require(package.stat().st_size <= 2 * 1024 * 1024, "Installer package is unexpectedly large.")
     with tarfile.open(package, "r|zst") as archive:
         for entry in archive:
             name = entry.name
@@ -73,41 +94,28 @@ def check_archive(package, src, version):
             seen.add(name)
             paths.append(name)
             require(entry.uid == entry.gid == 0, f"Unexpected file owner: {name!r}")
-            if name == LINK:
+            if name in LINKS:
                 require(entry.issym() and entry.linkname == "/" + PROGRAM, "Invalid launcher link.")
                 continue
-            require((entry.isfile() or entry.isdir()) and not entry.mode & 0o6002,
-                    f"Unexpected link, special file or privileged mode: {name!r}")
             if entry.isdir():
-                require(name in {"opt", "opt/作家助手", "usr", "usr/bin", "usr/share",
-                                 "usr/share/applications", "usr/share/doc", "usr/share/doc/authorwrite",
-                                 "usr/share/icons", "usr/share/icons/hicolor"}
-                        or name.startswith("opt/作家助手/")
-                        or re.fullmatch(r"usr/share/icons/hicolor/[0-9]+x[0-9]+(/apps)?", name),
-                        f"Unreviewed package directory: {name!r}")
-                require(name != PROGRAM, "Program is a directory.")
+                require(name in directories and entry.mode == 0o755,
+                        f"Unreviewed package directory or mode: {name!r}")
                 continue
-            require(name in {".BUILDINFO", ".MTREE", ".PKGINFO", LAUNCHER, DESKTOP}
-                    or name.startswith(("opt/作家助手/", "usr/share/doc/authorwrite/"))
-                    or re.fullmatch(r"usr/share/icons/hicolor/[0-9]+x[0-9]+/apps/authorwrite\.png", name),
-                    f"Unreviewed package path: {name!r}")
-            if name in (PROGRAM, LAUNCHER):
-                require(entry.size and entry.mode & 0o111 == 0o111, f"Invalid executable: {name!r}")
-            if name == PROGRAM:
-                header = archive.extractfile(entry).read(20)
-                require(header.startswith(b"\x7fELF\x02\x01") and header[18:20] == b"\x3e\x00",
-                        "Expected an x86_64 ELF executable.")
-            if name in (".PKGINFO", DESKTOP, LAUNCHER):
-                require(0 < entry.size <= 65536, f"Invalid size: {name!r}")
+            require(name in required and entry.isreg(), f"Unreviewed package path: {name!r}")
+            mode = 0o755 if name in (PROGRAM, LAUNCHER) else 0o644
+            require(entry.mode == mode, f"Unexpected package mode: {name!r}")
+            limit = 1024 * 1024 if name in metadata else 65536
+            require(0 < entry.size <= limit, f"Invalid size: {name!r}")
+            if name in expected or name == ".PKGINFO":
                 content[name] = archive.extractfile(entry).read()
-
-    missing = {PROGRAM, LINK, LAUNCHER, DESKTOP, ".PKGINFO", ".BUILDINFO", ".MTREE"} - seen
-    require(not missing, f"Missing package entries: {sorted(missing)}")
+    require(not (required - seen), f"Missing package entries: {sorted(required - seen)}")
     require(hashlib.sha256(content[LAUNCHER]).hexdigest() == LAUNCHER_SHA256,
             "Compatibility launcher changed. Review before updating its checksum.")
     commands = [line.strip() for line in content[DESKTOP].decode().splitlines()
                 if re.match(r"^\s*Exec\s*=", line)]
     require(commands == ["Exec=/usr/bin/authorwrite-compat %U"], "Unexpected desktop command.")
+    for name, digest in expected.items():
+        require(hashlib.sha256(content[name]).hexdigest() == digest, f"Installer digest mismatch: {name}")
 
     # Cross-check the metadata read by libarchive, which is used by pacman.
     listing = subprocess.check_output(["bsdtar", "-tf", package]).decode().splitlines()

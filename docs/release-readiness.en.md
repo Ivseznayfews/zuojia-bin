@@ -2,7 +2,7 @@
 
 [简体中文](release-readiness.md) · **English** · [Installation guide](../README.en.md)
 
-**Release status** · Local tests passed. The public repository is awaiting its first verified release. On 2026-12-16 an anonymous request for the [client database](https://github.com/Ivseznayfews/zuojia-bin/releases/latest/download/authorwrite.db) returned HTTP 404. Wait for the launch before adding it to a daily-use system.
+**Release status** · Check [Latest](https://github.com/Ivseznayfews/zuojia-bin/releases/latest) and the [client database](https://github.com/Ivseznayfews/zuojia-bin/releases/latest/download/authorwrite.db) before enabling the repository. A successful build alone does not establish that Pacman can use it.
 
 [Before going live](#before-going-live) · [Update flow](#update-flow) · [Verify public downloads](#verify-public-downloads) · [Recovery](#recovery) · [Local test results](#local-test-results)
 
@@ -10,7 +10,7 @@
 
 ### 1. Review the changes with publishing disabled
 
-- [ ] Confirm redistribution rights for the upstream binaries. The recipe currently lists `LicenseRef-Unknown`. Inspect the download source, recipe, launcher, signing scripts, workflows and PR checks.
+- [ ] Keep the proprietary client out of the distributed package. The DEB declares an unknown license. Check the approved download source, SHA-256, launcher, signing workflow and PR results. The client must come directly from Yuewen or a matching local DEB.
 - [ ] Leave the [repository variable](https://github.com/Ivseznayfews/zuojia-bin/settings/variables/actions) `ENABLE_PACMAN_REPO` unset or `false`. Protect the default branch `main` and choose a workable code review policy for your team. A maintainer merges after review.
 - [ ] In [Settings → Actions → General](https://github.com/Ivseznayfews/zuojia-bin/settings/actions), under **Workflow permissions**, enable **Allow GitHub Actions to create and approve pull requests**. Keep the default token read-only. The project only creates PRs. It never approves or merges them. Review a bot-created PR before selecting **Approve workflows to run** if prompted.
 
@@ -54,7 +54,7 @@ After environment approval and before accessing the key, the signing job uses `a
 | [Monitor](../.github/workflows/upstream-check.yml) | At minute 17 each hour, compare the official Linux amd64 DEB, the recipe on `main` and the public database. Validate newer downloads, reset `pkgrel=1`, regenerate `.SRCINFO` and build. | Investigate regressions, format changes or verification failures. |
 | Update PR | A read-only build hands the two recipe files to a separate write job by artifact ID. Existing PRs for the same version, including closed ones, prevent duplicates. | Check the source, SHA-256, package contents and diff. Merge manually. |
 | [Release](../.github/workflows/publish-pacman-repo.yml) | Rebuild after a merged recipe or metadata change. When enabled and approved, verify the current commit and artifact, sign offline and validate the draft before making it Latest. | Inspect the new unsigned artifact and approve only the reviewed run. |
-| Client | Pacman retrieves `authorwrite.db`, checks both signatures and compares installed and published versions. | Confirm the transaction during a full upgrade. No background service or direct DEB download is required. |
+| Client | Pacman verifies the database and the installer. On first launch for each version, the installer downloads the official DEB as the current user and checks the pinned SHA-256. | Confirm the full system upgrade. Optionally run `authorwrite-prepare` before going offline. |
 
 Run these read-only checks in the project root. `updated=false` means only that the official version did not exceed the recipe. The monitor also checks the public database and download availability. The client establishes trust and verifies signatures.
 
@@ -67,15 +67,15 @@ Scheduled runs can be delayed under load or disabled after prolonged inactivity 
 
 ## Verify public downloads
 
-Each release uses an `authorwrite-<pkgver>-<pkgrel>` tag. Version `5.24.0-5` illustrates the 10 regular files expected. The two databases must be byte-identical and have separate signatures. `SHA256SUMS` covers the other nine files.
+Each release uses an `authorwrite-<pkgver>-<pkgrel>` tag. Version `5.24.0-6` illustrates the 10 regular files expected. The two databases must be byte-identical and have separate signatures. `SHA256SUMS` covers the other nine files.
 
 ```text
 authorwrite.db
 authorwrite.db.sig
 authorwrite.db.tar.zst
 authorwrite.db.tar.zst.sig
-authorwrite-bin-5.24.0-5-x86_64.pkg.tar.zst
-authorwrite-bin-5.24.0-5-x86_64.pkg.tar.zst.sig
+authorwrite-bin-5.24.0-6-x86_64.pkg.tar.zst
+authorwrite-bin-5.24.0-6-x86_64.pkg.tar.zst.sig
 authorwrite-repo-key.asc
 authorwrite-repo-key.fingerprint
 SHA256SUMS
@@ -114,7 +114,7 @@ Run this from the root of the reviewed release commit. Enter the full primary fi
 - **Upstream checks fail.** Keep the current release and review the API, CDN host, DEB filename and control data. Investigate same-version replacements. Retain the digest, version and signature checks.
 - **Draft upload fails.** Inspect the draft ID and logs. Existing branches, releases and tags are protected from replacement. Resolve the remaining draft with maintainer approval before rebuilding from a trusted commit.
 - **Public checks fail.** Pause publishing, communicate the impact and inspect the Latest pointer and actual client downloads. Only consider restoring the previous release as Latest after verifying it and obtaining approval.
-- **A client has a bad version.** `pacman -Syu` will not downgrade it. Prefer a higher fixed revision. For a temporary downgrade, back up unsynced work and obtain the full previous release by a verified tag. In a separate directory, check the bundle with `scripts/verify-release.sh` and an independent fingerprint. Confirm dependency and data compatibility and continuing trust in the key. Run the block below in that directory. Avoid upgrading back into a known bad version.
+- **A client has a bad version.** `pacman -Syu` will not downgrade it. Prefer a higher fixed revision. For a temporary downgrade, back up unsynced work and obtain the full previous release by a verified tag. In a separate directory, check the bundle with `scripts/verify-release.sh` and an independent fingerprint. Confirm dependency and data compatibility and continuing trust in the key. Run the block below in that directory. Avoid upgrading back into a known bad version. The old launcher also needs its matching client, either already installed or available as a verified local DEB.
 - **Suspected key compromise.** Stop publishing and installing. Handle revocation, permissions review and key replacement, then verify the new fingerprint independently. Old signatures cannot resolve a compromise.
 
 ```bash
@@ -131,20 +131,16 @@ Run this from the root of the reviewed release commit. Enter the full primary fi
 
 ## Local test results
 
-2026-12-16 · `authorwrite-bin 5.24.0-5` · Arch Linux x86_64. The tests below used a local checkout based on `670344c`, disposable signing keys and a local HTTPS service. Check the PR for hosted CI results.
+2026-12-17 · `authorwrite-bin 5.24.0-6` · x86_64. The package now ships only the installer, launchers, desktop entry, icon and pinned version information. The tests below used temporary directories, disposable signing keys and an isolated Pacman root. Check [Actions](https://github.com/Ivseznayfews/zuojia-bin/actions) for hosted results.
 
-| Area | Result |
+| Check | Result |
 |---|---|
-| Official download | Yuewen returned `5.24.0`. The DEB SHA-256 was `b4affcd66059f6aa84a47d6791ecfa6b6bcb60167047a4cf83879a98867cdad8`, matching the recipe. |
-| New version | A simulated `5.23.0` recipe fetched the real installer, checked its Debian control data and built `5.24.0-1`. The next check returned `updated=false`. |
-| Unsigned builds | Source and `.SRCINFO` checks passed. All 161 installed entries matched the previous package on Arch and CachyOS, including file hashes, modes and link targets. The revision remains `5`. |
-| Package and signatures | All three Ed25519 signatures verified. The two database files matched byte for byte. `PGPSIG` matched the detached package signature. [pacman](https://archlinux.org/packages/core/x86_64/pacman/files/) provides `repo-add --include-sigs`. |
-| Update PRs | Ten mock scenarios covered initial creation, duplicates, closed PRs, stale commits, API failures, branch recovery, conflicts and malformed artifacts. |
-| Releases | All 10 assets verified. Thirteen mock publishing scenarios covered access, version and upload failures as well as success. Real `gh` and `curl` clients exercised draft upload and download against a simulated HTTPS endpoint. |
-| Pacman | An isolated client with pacman 7.1 and libalpm 16 installed `5.24.0-5` and upgraded to the local `5.24.0-6` fixture through two HTTPS redirects. It rejected wrong fingerprints, unknown or untrusted keys, invalid or missing database signatures and a tampered package. Runtime dependencies were preinstalled. |
-| Recovery | The client downgraded to `-5`, upgraded again to `-6` and uninstalled the package. File checks after each installation or version change showed 161 entries and no alterations. |
-| Desktop | An ordinary user launched a visible AuthorWrite window with `gtk-launch authorwrite` under Xvfb. Login, input methods and manuscript sync remain untested. The compatibility launcher retains `--no-sandbox`. |
+| Official source | The download API returned `5.24.0`. SHA-256 of the official DEB was `b4affcd66059f6aa84a47d6791ecfa6b6bcb60167047a4cf83879a98867cdad8`. The installer extracted the same 95 application files as the original DEB. A second preparation worked offline. |
+| Update | A temporary `5.23.0` recipe found the real `5.24.0`, regenerated `.SRCINFO`, built `5.24.0-1` and returned `updated=false` on the next check. No simulated version was pushed. |
+| Package | `makepkg --printsrcinfo` matched the checked-in file. The verifier rejected 22 invalid inputs including altered downloads, a modified version pin, bundled vendor content, unapproved links, hooks and metadata. |
+| Installer | Offline tests cover concurrent launches, a corrupt download, malformed archive paths, symlinks, permissions, local DEB preparation and switching to a new version without removing the previous one. |
+| Signing and publication | Disposable Ed25519 signatures on the installer and both databases verified. Both database files matched. A real `pacman -Si` query succeeded and rejected a bad database signature. Thirteen simulated release scenarios included missing approval, stale commits, failed uploads and digest mismatches. |
+| Pacman | With an isolated root, a copy of installed dependency records from CachyOS, a temporary keyring and a local repository, Pacman 7.1 upgraded the full `5.24.0-5` package to the `-6` installer via `-Syu`. The next upgrade had nothing to do. Removal and fresh installation passed. Both `-Qkk` checks for `-6` reported 18 entries and zero changes. |
+| Desktop | Offline `gtk-launch authorwrite` under Xvfb displayed a 1296 × 810 window and preserved the four compatibility flags. The desktop launcher still uses `--no-sandbox`. Login, manuscript sync and real input methods were not tested. |
 
-The [repeatable repository tests](../tests/test-repository.sh) cover 17 invalid artifacts, environment guards, disposable signatures, monitor behavior, a real `pacman -Si` query and invalid database signature, and mocked releases. Full client transactions and desktop launch ran separately.
-
-The local machine had no Docker. Separate Arch roots and namespaces used verified packages. A single UID mapping restricted service ownership changes during bootstrap. The builder reported keyring and info-index hook errors involving `/dev/null`. Packaging used simulated ownership under `fakeroot` and verified root ownership inside the archive. The isolated keyrings and application transactions worked. Repeat client acceptance on a normal Arch installation before launch.
+Run [repository tests](../tests/test-repository.sh) with a new unsigned artifact. Full transactions, desktop launch and public verification are separate checks. Only compare public release notes to the exact commit used to build that release. A newer documentation commit can legitimately have a different SHA.

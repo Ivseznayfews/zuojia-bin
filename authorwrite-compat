@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+echo "WARNING: Chromium sandbox is disabled. Compatibility mode." >&2
+
+export GTK_IM_MODULE=fcitx
+export XMODIFIERS=@im=fcitx
+
+exec "/opt/作家助手/authorwrite" \
+    --ozone-platform=x11 \
+    --disable-gpu \
+    --disable-dev-shm-usage \
+    --no-sandbox "$@"

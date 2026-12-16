@@ -2,45 +2,26 @@
 
 [简体中文](README.md) · **English**
 
-`authorwrite-bin` repackages the official Linux DEB from [Yuewen AuthorWrite](https://zuojia.write.qq.com/) for Arch Linux. This community package keeps the desktop icon and adds a compatibility launcher for X11, XWayland and Fcitx.
+Use `sudo pacman -Syu` to update [Yuewen AuthorWrite](https://zuojia.write.qq.com/). The community package `authorwrite-bin` installs a launcher, a version number and a checksum. On first use of each version, the launcher downloads the Linux client from Yuewen and verifies its SHA-256. Later launches work offline.
 
 > [!IMPORTANT]
-> **[Build locally](#build-locally) for now.** The Pacman repository is awaiting its first signed public release. Wait for a working repository and an independently verifiable key fingerprint before editing `/etc/pacman.conf`. Adding an unavailable repository can interrupt system upgrades.
+> **Before adding this repository**, check that the [latest release](https://github.com/Ivseznayfews/zuojia-bin/releases/latest) includes `authorwrite.db`, signatures and a public key. Independently verify the full primary fingerprint. If no release is available, [build locally](#build-locally). An unavailable repository can interrupt system upgrades.
 
-[Build locally](#build-locally) · [Repository installation](#repository-installation) · [Updates](#updates) · [Launch and input methods](#launch-and-input-methods) · [Troubleshooting](#troubleshooting) · [Maintenance](#maintenance-and-releases)
+[Repository installation](#repository-installation) · [Updates](#updates) · [Build locally](#build-locally) · [Launch and input methods](#launch-and-input-methods) · [Troubleshooting](#troubleshooting) · [Maintenance](#maintenance-and-releases)
 
 | Item | Details |
 |---|---|
 | Platform | Arch Linux `x86_64`. Compatibility on derivatives depends on system libraries and graphics drivers. |
-| Recipe version | See `pkgver` and `pkgrel` in [`.SRCINFO`](.SRCINFO). The version tested on 2026-12-16 was `5.24.0-5`. |
-| Package and path | `authorwrite-bin` installs to `/opt/作家助手`. It provides `authorwrite` and conflicts with a package named `authorwrite`. |
-| Distribution | Local builds from GitHub are available now. Once the repository is live, Pacman can install and upgrade the package without an AUR helper. |
+| Version | See [`.SRCINFO`](.SRCINFO) for the current recipe. Starting with `5.24.0-6`, the repository distributes the installer and launchers. Yuewen supplies the client. |
+| Location | Pacman manages the installer in `/opt/作家助手` and the system launchers. Per-user clients live under `${XDG_DATA_HOME:-$HOME/.local/share}/authorwrite-bin/`. |
+| Network and disk | Each new version needs a connection on first use. Version `5.24.0` downloads about 265 MiB and uses about 674 MiB unpacked. Allow at least 1 GiB of free space per new version. |
 
 > [!CAUTION]
 > The desktop menu uses `authorwrite-compat` by default. It passes `--no-sandbox`, disabling the Chromium sandbox and reducing process isolation. Run the app as an ordinary user and consider this risk before installing.
 
-## Build locally
-
-Use this method until the first signed release. Make sure you can reach Yuewen's download API and CDN. Prepare the dependencies and clone the project from a normal user session.
-
-```bash
-sudo pacman -Syu --needed git base-devel curl jq binutils libarchive
-git clone https://github.com/Ivseznayfews/zuojia-bin.git
-cd zuojia-bin
-```
-
-Review [`PKGBUILD`](PKGBUILD) and [`download.sh`](download.sh) first. `makepkg` executes the recipe, retrieves and checks the official DEB, resolves missing dependencies and invokes Pacman to install the package. Do not run `sudo makepkg`.
-
-```bash
-makepkg -si
-pacman -Q authorwrite-bin
-```
-
-For a trusted local build, run `sudo pacman -U ./filename` in the package directory, using the actual filename. Unsigned Actions artifacts are for review only.
-
 ## Repository installation
 
-**One-time setup after the repository goes live.** A locally installed `authorwrite-bin` can stay in place. Pacman will offer an upgrade when the repository has a higher version.
+**Set this up once per machine.** Keep any existing `authorwrite-bin` installation. Upgrading from the old full package to `5.24.0-6` replaces the system-wide client with the installer. Stay online for the first launch.
 
 ### 1. Verify the signing key
 
@@ -91,9 +72,11 @@ Run these in order. After a full system upgrade, check the query output for repo
 ```bash
 sudo pacman -Syu
 pacman -Si authorwrite/authorwrite-bin
-sudo pacman -S authorwrite-bin
+sudo pacman -S --needed authorwrite/authorwrite-bin
 pacman -Qi authorwrite-bin
 ```
+
+Open AuthorWrite from the application menu. To prepare for offline use, run `authorwrite-prepare` as an **ordinary user**. An installed client with the same version and digest is reused.
 
 ## Updates
 
@@ -103,7 +86,7 @@ pacman -Qi authorwrite-bin
 sudo pacman -Syu
 ```
 
-The server periodically checks Yuewen for new versions. The repository database changes after review, signing and publication. Pacman checks the database during a system upgrade and asks you to confirm the transaction. The package runs no background updater. Avoid [partial upgrades](https://wiki.archlinux.org/title/System_maintenance#Partial_upgrades_are_unsupported) such as installing a package after a standalone `pacman -Sy`.
+GitHub checks Yuewen hourly. Pacman offers the new package after a maintainer reviews the update, merges it and approves signing. On first use after an update, the launcher downloads the client matching the digest in the signed package. A `pkgrel` change alone does not require downloading an unchanged DEB again. No background service runs. Avoid [partial upgrades](https://wiki.archlinux.org/title/System_maintenance#Partial_upgrades_are_unsupported).
 
 **For local builds**, run `git pull --ff-only` in a clean checkout. Review the updated recipe and downloader before running `makepkg -si` again. To compare the upstream, repository and installed versions, use these independent queries.
 
@@ -115,17 +98,37 @@ pacman -Q authorwrite-bin
 
 Run the first command in the project root to query Yuewen without downloading the DEB. The second reads the last synchronized database and needs a configured repository. The third shows the installed version including the Arch package revision.
 
+## Build locally
+
+Run the following as an ordinary user with access to the Yuewen API and CDN. The installer provides `authorwrite` and conflicts with a package named `authorwrite`.
+
+```bash
+sudo pacman -Syu --needed git base-devel curl jq libarchive python
+git clone https://github.com/Ivseznayfews/zuojia-bin.git
+cd zuojia-bin
+```
+
+Review [`PKGBUILD`](PKGBUILD), the [downloader](download.sh) and the [installer](authorwrite.py). `makepkg` checks the official DEB and tests extraction. Only the project launch files and the version pin go into the package. Do not run `sudo makepkg`.
+
+```bash
+makepkg -si
+pacman -Q authorwrite-bin
+```
+
+To reuse a local download, run `authorwrite-prepare /path/to/authorwrite_5.24.0_amd64.deb` with the actual path for this version. A version or digest mismatch stops installation. Unsigned Actions artifacts are for review only.
+
 ## Launch and input methods
 
 | Entry point | Behavior |
 |---|---|
 | Desktop menu item 作家助手 | Runs `/usr/bin/authorwrite-compat %U` |
 | `authorwrite-compat` | Uses the compatibility options. Run it from a terminal to see desktop startup errors. |
-| `authorwrite` | Starts `/opt/作家助手/authorwrite` directly through a symlink. |
+| `authorwrite` | Runs the installer in `/opt/作家助手/authorwrite` and starts the client without compatibility options. |
+| `authorwrite-prepare [file.deb]` | Prepares this version without launching it. Omit the path to download from Yuewen. |
 
 The compatibility launcher sets `GTK_IM_MODULE=fcitx` and `XMODIFIERS=@im=fcitx`. It passes `--ozone-platform=x11`, `--disable-gpu`, `--disable-dev-shm-usage` and `--no-sandbox`. Wayland sessions need XWayland. Mode `0755` on `chrome-sandbox` does not establish that the sandbox is enabled.
 
-An isolated local test covered first installation, signed upgrades, rollback and desktop window creation. Account login, document sync, real input methods and compatibility across derivatives remain unverified.
+Use an ordinary user for installation of the client and desktop launches. The installer refuses to run as root. Isolated tests covered official downloads, offline launch, signed upgrades and desktop window creation. Account login, document sync and real input methods remain unverified.
 
 ## Troubleshooting
 
@@ -134,7 +137,7 @@ An isolated local test covered first installation, signed upgrades, rollback and
 | `authorwrite.db` returns 404 | Check that the [latest release](https://github.com/Ivseznayfews/zuojia-bin/releases/latest) includes the database and signature. If you added the repository before launch, remove its section and rerun a full upgrade. |
 | Yuewen lists a newer version | Compare the official version, [update PRs](https://github.com/Ivseznayfews/zuojia-bin/pulls) and [release runs](https://github.com/Ivseznayfews/zuojia-bin/actions/workflows/publish-pacman-repo.yml). Pacman offers the previous version while review or signing is pending. |
 | Unknown key, untrusted signer or bad signature | Check the clock, full primary fingerprint, expiry, repository URL and signature files. Keep verification enabled and verify replacement keys independently. |
-| HTTP 403, version or SHA-256 mismatch | Retry to obtain a fresh URL. Check `bash download.sh --latest`, `PKGBUILD` and `makepkg --verifysource`. Investigate any upstream replacement before changing checksums. |
+| Failed download or checksum mismatch | Run `authorwrite-prepare` in a terminal to see the error. Yuewen may already serve a newer version. Run `sudo pacman -Syu` and check pending reviews, or supply a DEB matching the current signed package. Keep verification enabled. |
 | The desktop icon opens no window | Run `authorwrite-compat` in a terminal and inspect `journalctl --user -b`. For a stale Plasma 6 menu, run `kbuildsycoca6 --noincremental`. |
 | Chinese input fails | Check `pgrep -a fcitx5`, input method variables and the X11 or XWayland session. |
 
@@ -162,7 +165,7 @@ Back up unsynchronized work and review the dependency list before confirming rem
 sudo pacman -Rns authorwrite-bin
 ```
 
-Removing the package leaves the repository configuration and key trust intact. To retire this source, also remove the `[authorwrite]` section from `/etc/pacman.conf`. Check whether anything else relies on the key before changing local trust.
+Removal leaves manuscripts, per-user clients, repository settings and key trust intact. Previous clients are kept for rollback. After quitting the app and backing up your work, you can manually remove obsolete version directories under `${XDG_DATA_HOME:-$HOME/.local/share}/authorwrite-bin/`. To retire this source, remove the `[authorwrite]` section from `/etc/pacman.conf` and review other uses of the key before changing trust.
 
 ## Maintenance and releases
 
@@ -176,8 +179,8 @@ Follow the [first-release checklist](docs/release-readiness.en.md#before-going-l
 
 ### Build and trust boundaries
 
-- `download.sh` gets a short-lived HTTPS URL from Yuewen and checks the host `author-appapkcdn.yuewen.com`, filename, version and architecture. MD5 is part of the API request protocol. `makepkg` verifies the source SHA-256 values and extracts `data.tar.xz` without running Debian installation scripts.
-- The release build has only `contents: read` and receives no signing key. The separate signing job downloads the current run's artifact by ID. It [checks](scripts/verify-package.py) the commit, run, attempt, digests, metadata, launcher and desktop entry. An unexpected `.INSTALL`, hook or path blocks signing.
+- `download.sh` checks the Yuewen HTTPS host, filename, version and architecture. MD5 is part of the API protocol. Both `makepkg` and the per-user installer verify the DEB SHA-256. The installer extracts only regular files and directories under `opt/作家助手`. It never runs Debian installation scripts.
+- The build has only `contents: read` and receives no signing key. A separate job downloads the current artifact by ID and [checks](scripts/verify-package.py) the commit, run, attempt, metadata and all file hashes against `.SRCINFO`. Any additional client file, install script or hook blocks signing.
 - The signing job uses `actions: read` to verify approval and `contents: write` to publish. `repo-add --include-sigs` embeds the package signature in the database. The database and package also have detached signatures. Signatures attest to origin and integrity. The behavior of the proprietary app still needs independent assessment.
 
 <details>
@@ -189,8 +192,8 @@ Use an ordinary account in a clean Arch environment with all `REPO_SIGNING_*` va
 (
   set -euo pipefail
   actionlint .github/workflows/*.yml
-  shellcheck download.sh scripts/*.sh tests/*.sh
-  for f in PKGBUILD download.sh scripts/*.sh tests/*.sh; do bash -n "$f"; done
+  shellcheck download.sh authorwrite-compat scripts/*.sh tests/*.sh
+  for f in PKGBUILD download.sh authorwrite-compat scripts/*.sh tests/*.sh; do bash -n "$f"; done
   git diff --check
   makepkg --printsrcinfo | diff -u .SRCINFO -
   bash scripts/build-package.sh

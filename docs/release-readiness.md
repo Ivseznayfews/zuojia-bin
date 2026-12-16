@@ -2,7 +2,7 @@
 
 **简体中文** · [English](release-readiness.en.md) · [返回安装文档](../README.md)
 
-**发布状态** · 本地演练已通过，首次正式发布尚待验收。2026-12-16 匿名访问[客户端数据库](https://github.com/Ivseznayfews/zuojia-bin/releases/latest/download/authorwrite.db)返回 HTTP 404。请勿提前将仓库添加到日常系统。
+**发布状态** · 启用前检查 [Latest](https://github.com/Ivseznayfews/zuojia-bin/releases/latest) 和[客户端数据库](https://github.com/Ivseznayfews/zuojia-bin/releases/latest/download/authorwrite.db)。构建通过后，还要验证公开下载和客户端验签。
 
 [首次上线前](#首次上线前) · [版本流转](#版本流转) · [公开下载复验](#公开下载复验) · [回退与故障处理](#回退与故障处理) · [本地验证记录](#本地验证记录)
 
@@ -10,7 +10,7 @@
 
 ### 1. 审查变更并保持发布关闭
 
-- [ ] 确认上游二进制的再分发条件。配方目前标为 `LicenseRef-Unknown`。检查下载来源、配方、启动器、签名脚本、工作流和 PR 构建结果。
+- [ ] 确认分发包不含阅文客户端。原 DEB 的许可标为 unknown。审核官网下载来源、SHA-256、启动器、签名工作流和 PR 构建结果。客户端只能从阅文官网下载，或由用户提供匹配的本地 DEB。
 - [ ] 保持[仓库变量](https://github.com/Ivseznayfews/zuojia-bin/settings/variables/actions) `ENABLE_PACMAN_REPO` 未设置或为 `false`。保护默认分支 `main`，按团队人数配置代码审查。通过审核后由维护者合并。
 - [ ] 在 [Settings → Actions → General](https://github.com/Ivseznayfews/zuojia-bin/settings/actions) 的 **Workflow permissions** 下允许 **Allow GitHub Actions to create and approve pull requests**。保持默认令牌权限只读。项目只使用创建 PR 的能力，不自动批准或合并。若机器人 PR 出现 **Approve workflows to run**，先审查其内容再允许检查运行。
 
@@ -54,7 +54,7 @@
 | [监测](../.github/workflows/upstream-check.yml) | 计划每小时第 17 分钟查询阅文 Linux amd64 DEB，比较官网、`main` 配方和公开数据库。新版本先下载、校验、重置 `pkgrel=1`、生成 `.SRCINFO` 并构建。 | 若接口版本倒退、格式变化或校验不符，先查明原因。 |
 | 更新 PR | 构建任务只有读权限。单独的写入任务按本次 Artifact ID 取回配方与元数据，推送版本分支并提出 PR。同版的已关闭 PR 也会阻止重复创建。 | 核对 DEB 来源、SHA-256、包内容和代码差异，审核后手动合并。 |
 | [签名发布](../.github/workflows/publish-pacman-repo.yml) | 合并修改 `PKGBUILD` 或 `.SRCINFO` 后重新构建。开关开启且获批后，独立任务验证当前提交和本次产物，断网签名，检查草稿并设为 Latest。 | 审批人复核当前运行的未签名产物。授权只适用于经过审核的运行。 |
-| 客户端 | Pacman 同步 `authorwrite.db`，验证数据库与包签名，比较本地版本并提示升级。 | 在完整系统升级时确认交易。客户端不直接下载官网 DEB，也不安装后台更新服务。 |
+| 客户端 | Pacman 验证仓库数据库和安装器。每个版本首次启动时，安装器以普通用户身份下载官方 DEB，并核对签名包中指定的 SHA-256。 | 确认完整系统升级。需要离线使用时可提前运行 `authorwrite-prepare`。 |
 
 在项目根目录运行以下只读检查。`updated=false` 仅说明官网版本没有高于当前配方。监测脚本还会读取公开数据库并检查资产的可用性，客户端负责验签和建立信任。
 
@@ -67,15 +67,15 @@ bash scripts/check-repository.sh "$(bash download.sh --latest)"
 
 ## 公开下载复验
 
-每个版本使用 `authorwrite-<pkgver>-<pkgrel>` Tag。以 `5.24.0-5` 为例，以下 10 个普通文件组成仓库。两份数据库的字节必须相同，各自带有独立签名。`SHA256SUMS` 覆盖其余九个文件。
+每个版本使用 `authorwrite-<pkgver>-<pkgrel>` Tag。以 `5.24.0-6` 为例，以下 10 个普通文件组成仓库。两份数据库的字节必须相同，各自带有独立签名。`SHA256SUMS` 覆盖其余九个文件。
 
 ```text
 authorwrite.db
 authorwrite.db.sig
 authorwrite.db.tar.zst
 authorwrite.db.tar.zst.sig
-authorwrite-bin-5.24.0-5-x86_64.pkg.tar.zst
-authorwrite-bin-5.24.0-5-x86_64.pkg.tar.zst.sig
+authorwrite-bin-5.24.0-6-x86_64.pkg.tar.zst
+authorwrite-bin-5.24.0-6-x86_64.pkg.tar.zst.sig
 authorwrite-repo-key.asc
 authorwrite-repo-key.fingerprint
 SHA256SUMS
@@ -114,7 +114,7 @@ RELEASE-NOTES.md
 - **官网检测失败**时保留现有版本，查看 API、下载域名、DEB 文件名与控制信息。不要跳过摘要、版本或签名检查。同一版本的二进制若被替换，先调查来源和差异。
 - **草稿阶段失败**时检查草稿 ID 和错误记录。程序会拒绝同名重发，也不会覆盖已有分支或 Release。人工确认后处理遗留草稿，再从可信提交重新构建。
 - **公开后复验失败**时立即检查 Latest 和客户端实际下载内容。先暂停发布并通告影响，避免重试覆盖。保留上一稳定版及签名，确认可用后才考虑经授权将其恢复为 Latest。
-- **客户端已装入问题版本**时，`pacman -Syu` 不会自动降级。优先发布更高版本的修复。确需临时降级时，先备份未同步作品，从已核实的上一稳定 Tag 取得完整资产，在单独目录以 `scripts/verify-release.sh` 和独立指纹复核。确认旧包依赖和数据格式兼容、原密钥仍可信，再从该目录执行下方操作。后续留意修复版本，避免重新升级到故障版本。
+- **客户端已装入问题版本**时，`pacman -Syu` 不会自动降级。优先发布更高版本的修复。确需临时降级时，先备份未同步作品，从已核实的上一稳定 Tag 取得完整资产，在单独目录以 `scripts/verify-release.sh` 和独立指纹复核。确认旧包依赖和数据格式兼容、原密钥仍可信，再从该目录执行下方操作。后续留意修复版本，避免重新升级到故障版本。 回退后还需要对应版本的客户端，请先确认用户目录中仍有该版本，或已保存可验证的旧版 DEB。
 - **签名密钥可能泄露**时停止发布和安装，处理密钥吊销、权限审计和换钥。重新独立验证新指纹。旧签名不能解除泄露风险。
 
 ```bash
@@ -131,20 +131,16 @@ RELEASE-NOTES.md
 
 ## 本地验证记录
 
-2026-12-16 · `authorwrite-bin 5.24.0-5` · Arch Linux x86_64。此处记录基于 `670344c` 工作区的本地演练，使用一次性密钥和本地 HTTPS 服务。线上 CI 状态以对应 PR 的检查记录为准。
+2026-12-17 · `authorwrite-bin 5.24.0-6` · x86_64。当前包只包含安装器、启动入口、图标和版本校验信息。下列测试使用临时目录、一次性签名密钥和独立 Pacman 根目录。线上结果见 [Actions](https://github.com/Ivseznayfews/zuojia-bin/actions)。
 
-| 层次 | 实测结果 | 范围 |
-|---|---|---|
-| 官方 API 与下载 | 返回 `5.24.0`。实际 DEB 的 SHA-256 为 `b4affcd66059f6aa84a47d6791ecfa6b6bcb60167047a4cf83879a98867cdad8`，与配方一致。 | 使用真实阅文 API 和 CDN，未保存临时签名链接。 |
-| 新版检测 | 临时将配方设为 `5.23.0`，真实检测、重新下载、校验 DEB 控制信息、生成元数据并构建 `5.24.0-1`。再次查询返回 `updated=false`。 | 仅旧配方是模拟输入。未出现真实的新一版上游发布。 |
-| 无密钥构建 | `makepkg --printsrcinfo` 与 `.SRCINFO` 一致，`makepkg --verifysource` 成功。Arch 与 CachyOS 均构建成功。 | 与工作区原有 `5.24.0-5` 对比，161 个安装条目的路径、类型、属主、模式、链接目标和内容均相同，维持 `pkgrel=5`。 |
-| 产物与签名 | 拒绝错误运行、提交、摘要、包元数据、安装脚本、钩子、启动器或入口。一次性 Ed25519 密钥签包和两份数据库，三份签名通过，两个数据库字节相同，`PGPSIG` 与包签名相符。 | `pacman -Qo /usr/bin/repo-add` 确认提供者为 [pacman](https://archlinux.org/packages/core/x86_64/pacman/files/)。实际使用 `repo-add --include-sigs`。 |
-| 更新分支与 PR | 10 个模拟场景覆盖新建、重复、已关闭、主分支变化、查询失败、同内容恢复、冲突和无效产物。 | 通过模拟 Git 和 GitHub 命令验证 PR 处理逻辑。 |
-| Release | 10 个普通文件，`SHA256SUMS` 覆盖其余 9 个。13 个离线场景含审批缺失、过期提交、冲突、降级、上传中断、错误地址、摘要不符及成功。 | 另用真实 `gh` 和 `curl` 对接本地 HTTPS 模拟 API，按草稿 ID 上传、发布并回读全部资产。没有访问真实发布端点。 |
-| Pacman | 隔离的 Arch x86_64、pacman 7.1、libalpm 16。按 README 建立测试信任，经过两次 HTTPS 重定向，查询、安装 `5.24.0-5`，切换测试仓库后用 `-Syu` 升至 `5.24.0-6`，再次升级无变更。两次 `-Qkk` 均为 161 个条目、0 个改动。 | `-6` 只用于升级测试。预装官方运行依赖，安装与更新没有跳过依赖或签名检查。错误指纹、未知或未受信密钥、缺失或错误的数据库签名、篡改的包均被拒绝。 |
-| 恢复与卸载 | 从本地模拟 Latest 重新下载并核验全部 10 个文件和源码提交。按下方命令验签并用 `-U` 回退到 `-5`，再用 `-Syu` 升至 `-6`，最后 `-Rns` 卸载成功。 | 回退和重新升级后每次检查均为 161 个条目、0 个改动。仅测试同一上游版本的两个包装修订。 |
-| 桌面入口 | 普通用户通过 `gtk-launch authorwrite` 启动，Xvfb 上确认可见的「作家助手」窗口和原有四个兼容参数。 | 未登录账号，未验证输入法、作品同步或全部桌面环境。`--no-sandbox` 的安全影响仍在。 |
+| 检查项 | 实测结果 |
+|---|---|
+| 官网下载 | 阅文接口返回 `5.24.0`，官方 DEB 的 SHA-256 为 `b4affcd66059f6aa84a47d6791ecfa6b6bcb60167047a4cf83879a98867cdad8`。安装器解出的 95 个程序文件与原包逐一一致，再次准备可离线完成。 |
+| 版本流转 | 临时将配方改为 `5.23.0`，真实检测 `5.24.0`，生成 `.SRCINFO` 并构建 `5.24.0-1`。再次查询返回 `updated=false`。没有推送模拟版本。 |
+| 产物 | `makepkg --printsrcinfo` 与仓库文件一致。验包脚本拒绝了 22 个异常输入，包括下载器和版本摘要被替换、夹带上游程序、意外链接、钩子和元数据变化。 |
+| 安装器 | 离线测试覆盖并发启动、下载损坏、异常路径、符号链接、权限、本地 DEB 和保留旧版的升级。 |
+| 签名和发布 | 使用一次性 Ed25519 密钥，安装器和两份数据库验签通过。数据库字节相同。实际运行 `pacman -Si`，拒绝错误数据库签名。13 个模拟发布场景包括缺少审批、过期提交、上传中断和摘要不符。 |
+| Pacman | 使用独立根目录、CachyOS 已安装依赖记录副本、临时密钥环和本地软件源。Pacman 7.1 通过 `-Syu` 从 `5.24.0-5` 完整包升到 `-6` 安装器。重复升级无变更，卸载和全新安装成功。`-6` 两次 `-Qkk` 均为 18 个条目、0 个改动。 |
+| 桌面 | 断网 Xvfb 环境下执行 `gtk-launch authorwrite`，显示 1296 × 810 的「作家助手」窗口，保留四个兼容参数。桌面入口仍使用 `--no-sandbox`。未验证登录、作品同步和真实输入法。 |
 
-可重复的[仓库测试](../tests/test-repository.sh)涵盖 17 个异常产物、构建与监测入口的签名变量限制、一次性签名、官网与仓库状态、真实 `pacman -Si` 查询与错误签名拒绝、模拟发布。完整系统安装、升级、回退和桌面启动另在临时 Arch 客户端执行。
-
-本机无 Docker。Arch 测试采用独立根目录、用户和网络命名空间，构建工具和客户端依赖来自校验过的 Arch 包。单 UID 映射限制了初始化时部分系统服务的属主设置，构建环境还出现了与 `/dev/null` 有关的密钥环初始化和 info 索引钩子错误。打包时用 `fakeroot` 模拟属主变更，产物仍逐项核对 `root:root`。独立测试密钥环初始化、应用安装、升级及启动均成功。正式发布前仍需在正常的 Arch 测试机上复验。
+使用新构建的未签名产物执行[仓库测试](../tests/test-repository.sh)。完整安装交易、桌面启动和公开复验需要另外执行。复验发布说明时应检出实际发布提交，后续文档提交的 SHA 可以不同。

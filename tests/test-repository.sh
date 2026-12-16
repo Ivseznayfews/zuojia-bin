@@ -10,6 +10,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 artifact="$(realpath -- "${1:?Usage: tests/test-repository.sh ARTIFACT_DIR}")"
 cd "$root"
 python3 -I tests/check-artifact.py "$artifact"
+python3 -I tests/test-installer.py
 work="$(mktemp -d)"
 GNUPGHOME="$work/keys"
 export GNUPGHOME

@@ -33,18 +33,17 @@ check(artifact, reject="Manifest mismatch", GITHUB_SHA="0" * 40)
 check(artifact, reject="Manifest mismatch", GITHUB_SHA=manifest["commit_sha"],
       GITHUB_RUN_ID="999999999999", GITHUB_RUN_ATTEMPT="42")
 
-# Keep only the entries needed for structural checks. No package code is run.
+# The installer contains only reviewed files. Never execute the package under test.
 program = "opt/作家助手/authorwrite"
 link = "usr/bin/authorwrite"
 desktop = "usr/share/applications/authorwrite.desktop"
 entries = {}
+modes = {}
 with tarfile.open(pkg, "r|zst") as source:
     for member in source:
-        if member.name == link:
-            entries[link] = None
-        elif member.name in {".PKGINFO", ".BUILDINFO", ".MTREE", program,
-                            "usr/bin/authorwrite-compat", desktop}:
-            entries[member.name] = source.extractfile(member).read(64 if member.name == program else -1)
+        if not member.isdir():
+            entries[member.name] = None if member.issym() else source.extractfile(member).read()
+            modes[member.name] = member.mode
 
 
 def fixture(changes, reason):
@@ -53,7 +52,7 @@ def fixture(changes, reason):
         with tarfile.open(path / pkg.name, "w:zst") as out:
             for name, value in (entries | changes).items():
                 info = tarfile.TarInfo(name)
-                info.mode = 0o755
+                info.mode = modes.get(name, 0o644)
                 if value is None:
                     info.type, info.linkname = tarfile.SYMTYPE, "/" + program
                     out.addfile(info)
@@ -77,6 +76,10 @@ for field in ("pkgname", "pkgver", "arch", "size", "builddate"):
     fixture({".PKGINFO": entries[".PKGINFO"] + f"{field} = wrong\n".encode()}, f".PKGINFO {field}")
 fixture({".PKGINFO": entries[".PKGINFO"] + b"xdata = extra\n"}, "Unexpected package type")
 fixture({desktop: b"Exec=/bin/false\n"}, "Unexpected desktop command")
-fixture({program: b"wrong binary"}, "ELF executable")
+for path in (program, "opt/作家助手/upstream", "opt/作家助手/download.sh",
+             "usr/share/icons/hicolor/scalable/apps/authorwrite.svg"):
+    fixture({path: b"changed"}, "Installer digest mismatch")
+fixture({"opt/作家助手/resources/app.asar": b"vendor application"}, "Unreviewed package path")
+fixture({"usr/bin/authorwrite-prepare": b"changed"}, "Invalid launcher link")
 fixture({"usr/bin/authorwrite-compat": b"changed"}, "Compatibility launcher changed")
 fixture({link: b"changed"}, "Invalid launcher link")
