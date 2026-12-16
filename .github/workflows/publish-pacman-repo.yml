@@ -102,8 +102,8 @@ jobs:
           docker build --pull --tag authorwrite-signer --build-arg "RUNNER_UID=$(id -u)" - <<'DOCKERFILE'
           FROM archlinux:base
           ARG RUNNER_UID
-          RUN pacman -Syu --needed --noconfirm pacman gnupg libarchive tar zstd python jq && \
-              command -v repo-add && pacman -Qo /usr/bin/repo-add && \
+          RUN pacman -Syu --needed --noconfirm pacman gnupg libarchive tar zstd python jq diffutils && \
+              command -v cmp && command -v repo-add && pacman -Qo /usr/bin/repo-add && \
               useradd -m -u "$RUNNER_UID" signer
           USER signer
           ENV LC_ALL=C.UTF-8

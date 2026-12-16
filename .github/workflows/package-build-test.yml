@@ -80,7 +80,8 @@ jobs:
           set -euo pipefail
           docker build --pull --tag authorwrite-test - <<'DOCKERFILE'
           FROM archlinux:base
-          RUN pacman -Syu --needed --noconfirm pacman gnupg libarchive tar zstd python jq && useradd -m tester
+          RUN pacman -Syu --needed --noconfirm pacman gnupg libarchive tar zstd python jq diffutils && \
+              command -v cmp && command -v diff && useradd -m tester
           USER tester
           ENV LC_ALL=C.UTF-8
           DOCKERFILE

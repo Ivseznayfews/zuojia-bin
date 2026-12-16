@@ -4,6 +4,7 @@ set -euo pipefail
 export LC_ALL=C.UTF-8
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
+command -v cmp >/dev/null || fail 'Install diffutils to compare release files.'
 write_sums=false
 if [[ ${1:-} == --write-sums ]]; then
     write_sums=true
