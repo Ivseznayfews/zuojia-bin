@@ -28,7 +28,7 @@ export LC_ALL=C.UTF-8
     diff -u .SRCINFO "$work/generated.SRCINFO"
 
     echo 'Building unsigned package...'
-    makepkg --cleanbuild --nosign --noconfirm --nodeps
+    makepkg --cleanbuild --check --nosign --noconfirm --nodeps
     packages=("$PKGDEST"/*.pkg.tar.zst)
     [[ ${#packages[@]} == 1 && -s "${packages[0]}" ]] || {
         echo 'ERROR: Expected exactly one newly built .pkg.tar.zst.' >&2

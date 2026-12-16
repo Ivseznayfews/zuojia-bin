@@ -8,7 +8,7 @@ fi
 work="$(mktemp -d "${RUNNER_TEMP:?}/authorwrite.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/scripts"
-cp PKGBUILD download.sh .SRCINFO "$work/"
+cp PKGBUILD download.sh authorwrite.py authorwrite-compat authorwrite.desktop authorwrite.svg .SRCINFO "$work/"
 cp scripts/{build-package.sh,update-upstream.sh,verify-package.py} "$work/scripts/"
 task=scripts/build-package.sh
 if [[ -n "${1:-}" ]]; then

@@ -2,45 +2,26 @@
 
 **简体中文** · [English](README.en.md)
 
-`authorwrite-bin` 将[阅文作家助手](https://zuojia.write.qq.com/)的官方 Linux 版 DEB 打包为 Arch Linux 软件包。项目由社区维护，保留原有桌面图标，并提供适配 X11、XWayland 和 Fcitx 的兼容启动器。
+`authorwrite-bin` 让你用 `sudo pacman -Syu` 更新[阅文作家助手](https://zuojia.write.qq.com/)。Pacman 安装社区维护的启动器、版本号和校验值。每个新版首次打开时，启动器从阅文官网下载 Linux 客户端，验证 SHA-256 后再运行。之后可离线启动。
 
 > [!IMPORTANT]
-> **现在请用[本地构建](#本地构建)安装。** 自建 Pacman 仓库尚未完成首次正式签名发布。请等维护者公布完整公钥指纹并确认仓库可用后，再修改 `/etc/pacman.conf`。过早添加仓库可能导致整个系统的更新同步失败。
+> **首次配置前**，确认[最新发布](https://github.com/Ivseznayfews/zuojia-bin/releases/latest)包含 `authorwrite.db`、签名和公钥，并通过独立渠道核实主密钥完整指纹。若尚未发布，请先用[本地构建](#本地构建)。添加不可用的软件源会影响系统更新。
 
-[本地构建](#本地构建) · [仓库安装](#仓库安装) · [日常更新](#日常更新) · [启动与输入法](#启动与输入法) · [故障排查](#故障排查) · [维护与发布](#维护与发布)
+[仓库安装](#仓库安装) · [日常更新](#日常更新) · [本地构建](#本地构建) · [启动与输入法](#启动与输入法) · [故障排查](#故障排查) · [维护与发布](#维护与发布)
 
 | 项目 | 说明 |
 |---|---|
 | 支持平台 | Arch Linux `x86_64`。衍生发行版的系统库和显卡驱动可能影响兼容性。 |
-| 当前配方 | [`.SRCINFO`](.SRCINFO) 中的 `pkgver` 和 `pkgrel`。2026-12-16 验证版本为 `5.24.0-5`。 |
-| 包名与安装位置 | `authorwrite-bin` 安装到 `/opt/作家助手`，提供 `authorwrite`，与已安装的同名 `authorwrite` 包冲突。 |
-| 分发方式 | 当前可从 GitHub 构建。正式仓库上线后可通过 Pacman 安装和升级，无需 AUR 助手。 |
+| 版本 | 当前配方见 [`.SRCINFO`](.SRCINFO)。从 `5.24.0-6` 起，仓库只分发安装器和启动入口，客户端从阅文下载。 |
+| 安装位置 | Pacman 管理 `/opt/作家助手` 下的安装器和系统入口。每个用户的客户端放在 `${XDG_DATA_HOME:-$HOME/.local/share}/authorwrite-bin/`。 |
+| 网络和磁盘 | 首次使用每个新版本需联网。以 `5.24.0` 为例，下载约 265 MiB，解包后约 674 MiB。每个新版请预留至少 1 GiB。 |
 
 > [!CAUTION]
 > 从桌面菜单启动时默认使用 `authorwrite-compat`。它传入 `--no-sandbox`，会关闭 Chromium 沙箱并降低进程隔离能力。请使用普通用户运行，并在安装前确认可以接受这一风险。
 
-## 本地构建
-
-适合首次签名发布前使用。确保能访问阅文的下载接口和 CDN，在普通用户的终端里准备依赖并取得源码。
-
-```bash
-sudo pacman -Syu --needed git base-devel curl jq binutils libarchive
-git clone https://github.com/Ivseznayfews/zuojia-bin.git
-cd zuojia-bin
-```
-
-先审阅 [`PKGBUILD`](PKGBUILD) 和 [`download.sh`](download.sh)。`makepkg` 会执行配方，下载并校验官方 DEB，安装缺少的依赖，最后调用 Pacman 安装生成的包。请勿使用 `sudo makepkg`。
-
-```bash
-makepkg -si
-pacman -Q authorwrite-bin
-```
-
-如果你已在本机生成可信的软件包，可在包所在目录用 `sudo pacman -U ./实际文件名` 安装。Actions 上传的未签名构建产物仅供审查，请勿将它当作正式仓库。
-
 ## 仓库安装
 
-**正式上线后只需配置一次。** 如果已经从本地安装了 `authorwrite-bin`，无需先卸载。启用仓库后，Pacman 会在仓库版本更高时提示升级。
+**每台机器只需配置一次。** 已装 `authorwrite-bin` 的用户无需卸载。首次从完整包升级到 `5.24.0-6` 时，Pacman 会用安装器替换原系统级客户端，请在联网时完成首次启动。
 
 ### 1. 核验公钥
 
@@ -91,9 +72,11 @@ Server = https://github.com/Ivseznayfews/zuojia-bin/releases/latest/download
 ```bash
 sudo pacman -Syu
 pacman -Si authorwrite/authorwrite-bin
-sudo pacman -S authorwrite-bin
+sudo pacman -S --needed authorwrite/authorwrite-bin
 pacman -Qi authorwrite-bin
 ```
+
+从菜单打开「作家助手」。如需提前准备离线使用，先以**普通用户**运行 `authorwrite-prepare`。已有相同版本和摘要的客户端会直接复用。
 
 ## 日常更新
 
@@ -103,7 +86,7 @@ pacman -Qi authorwrite-bin
 sudo pacman -Syu
 ```
 
-服务器定时检查阅文官网。审核和签名完成后，新版才会出现在仓库数据库中。客户端在执行系统升级时检查数据库并提示确认，不会在后台静默安装。请避免运行 `pacman -Sy` 后单独安装软件造成[部分升级](https://wiki.archlinux.org/title/System_maintenance#Partial_upgrades_are_unsupported)。
+GitHub 每小时检查官网。维护者审核、合并并批准签名后，Pacman 才会收到新版。升级后第一次打开时，启动器下载与签名包内摘要匹配的客户端。单独变更 `pkgrel` 且 DEB 内容相同时，无需重下。没有后台更新服务。请避免[不完整升级](https://wiki.archlinux.org/title/System_maintenance#Partial_upgrades_are_unsupported)。
 
 **仍使用本地构建**时，在没有本地改动的源码目录中执行 `git pull --ff-only`，检查配方与下载器变更后再运行 `makepkg -si`。只想了解官网、仓库和已安装版本时，可以分别查询。
 
@@ -115,17 +98,37 @@ pacman -Q authorwrite-bin
 
 第一条在项目根目录执行，只查官网，不下载 DEB。第二条读取已同步的本地仓库数据库，需要先配置仓库。第三条显示已安装版本，包括 Arch 包的修订号。
 
+## 本地构建
+
+使用普通用户执行以下命令。确保能访问阅文 API 和下载站点。安装器提供 `authorwrite`，与同名的 `authorwrite` 软件包冲突。
+
+```bash
+sudo pacman -Syu --needed git base-devel curl jq libarchive python
+git clone https://github.com/Ivseznayfews/zuojia-bin.git
+cd zuojia-bin
+```
+
+先审阅 [`PKGBUILD`](PKGBUILD)、[`下载器`](download.sh) 和[安装器](authorwrite.py)。`makepkg` 会校验官方 DEB 并测试解包。只有本项目的启动文件和校验值进入生成的软件包。请勿使用 `sudo makepkg`。
+
+```bash
+makepkg -si
+pacman -Q authorwrite-bin
+```
+
+本地已下载的 DEB 可以复用。运行 `authorwrite-prepare /实际路径/authorwrite_5.24.0_amd64.deb`，替换为当前版本的路径。若版本或摘要不匹配，安装器会停止。Actions 未签名产物仅供审查。
+
 ## 启动与输入法
 
 | 入口 | 行为 |
 |---|---|
 | 桌面菜单「作家助手」 | 执行 `/usr/bin/authorwrite-compat %U` |
 | `authorwrite-compat` | 使用兼容参数启动，适合在终端查看桌面启动错误 |
-| `authorwrite` | 通过软链接直接启动 `/opt/作家助手/authorwrite` |
+| `authorwrite` | 通过 `/opt/作家助手/authorwrite` 准备客户端并启动，不添加兼容参数 |
+| `authorwrite-prepare [文件.deb]` | 只准备当前版本，不启动应用。省略文件时从官网下载 |
 
 兼容启动器设置 `GTK_IM_MODULE=fcitx`、`XMODIFIERS=@im=fcitx`，并传入 `--ozone-platform=x11`、`--disable-gpu`、`--disable-dev-shm-usage` 和 `--no-sandbox`。Wayland 会话需要可用的 XWayland。`chrome-sandbox` 的 `0755` 文件权限不能证明沙箱已启用。
 
-本地隔离测试覆盖了首次安装、签名升级、回退和桌面窗口显示。账号登录、作品同步、真实中文输入以及所有衍生发行版的兼容性仍需单独验证。
+准备客户端、启动和使用均请用普通用户。安装器拒绝以 root 运行。隔离测试已验证官网下载、离线启动、签名升级和桌面窗口。账号登录、作品同步和真实中文输入仍需单独验证。
 
 ## 故障排查
 
@@ -134,7 +137,7 @@ pacman -Q authorwrite-bin
 | `authorwrite.db` 返回 404 | 确认[最新正式发布](https://github.com/Ivseznayfews/zuojia-bin/releases/latest)已提供数据库及签名。若过早添加了尚未上线的仓库，移除这段配置后再做完整系统升级。 |
 | 官网有新版，Pacman 没有 | 比较官网、[更新 PR](https://github.com/Ivseznayfews/zuojia-bin/pulls)和[发布任务](https://github.com/Ivseznayfews/zuojia-bin/actions/workflows/publish-pacman-repo.yml)。还在审核或签名时，旧版仍是仓库可用版本。 |
 | 密钥未知、未受信或签名失败 | 检查时钟、完整主密钥指纹、密钥有效期、仓库地址和签名文件。不要降低验签要求或盲目信任新密钥。 |
-| 下载 403、版本或 SHA-256 不匹配 | 重试以取得新地址。核对 `bash download.sh --latest`、`PKGBUILD` 和 `makepkg --verifysource`。上游可能已替换安装包，请勿直接跳过校验。 |
+| 下载失败或摘要不匹配 | 在终端运行 `authorwrite-prepare` 查看错误。官网可能已切换版本。先运行 `sudo pacman -Syu` 并检查审核进度，或提供与当前签名包匹配的本地 DEB。不要绕过校验。 |
 | 点击图标没有窗口 | 在终端运行 `authorwrite-compat`，查看 `journalctl --user -b`。Plasma 6 菜单未刷新时可运行 `kbuildsycoca6 --noincremental`。 |
 | 中文输入异常 | 用 `pgrep -a fcitx5` 检查进程，核对输入法环境变量以及 X11 或 XWayland 会话。 |
 
@@ -162,7 +165,7 @@ pacman -Q authorwrite-bin
 sudo pacman -Rns authorwrite-bin
 ```
 
-卸载不会移除仓库配置或撤销密钥信任。若以后不再使用此仓库，另行从 `/etc/pacman.conf` 移除 `[authorwrite]` 段，并确认密钥用途后再处理本地信任。
+卸载会保留作品、用户目录里的客户端副本、软件源配置和密钥信任。旧版客户端会保留以便回退。退出应用，确认无需回退并备份作品后，可手动清理 `${XDG_DATA_HOME:-$HOME/.local/share}/authorwrite-bin/` 中已确认不用的版本目录。若不再使用软件源，从 `/etc/pacman.conf` 移除 `[authorwrite]` 段，核对密钥用途后再处理信任。
 
 ## 维护与发布
 
@@ -176,8 +179,8 @@ sudo pacman -Rns authorwrite-bin
 
 ### 构建与信任边界
 
-- `download.sh` 从阅文接口申请短时 HTTPS 地址，校验 `author-appapkcdn.yuewen.com`、文件名、版本与架构。请求中的 MD5 属于接口协议。`makepkg` 根据配方核对源文件 SHA-256，解包 `data.tar.xz`，不运行 Debian 安装脚本。
-- 发布工作流的构建任务仅有 `contents: read`，无法访问签名密钥。独立签名任务按当前运行的 Artifact ID 取回软件包与清单，[复核](scripts/verify-package.py)提交、运行编号、尝试次数、摘要、元数据、启动器与入口。意外的 `.INSTALL`、钩子和异常路径会阻止签名。
+- `download.sh` 只接受指定阅文 HTTPS 域名、文件名、版本与架构。MD5 用于 API 请求。`makepkg` 和用户端安装器各自核对 DEB 的 SHA-256。安装器仅解包 `opt/作家助手` 内的普通文件和目录，不执行 Debian 安装脚本。
+- 构建任务仅有 `contents: read`，无法访问签名凭据。独立任务按 Artifact ID 获取本次包与清单，[核对](scripts/verify-package.py)提交、运行、尝试次数、元数据以及 `.SRCINFO` 中每个文件的 SHA-256。额外客户端文件、安装脚本或钩子都会阻止签名。
 - 签名任务使用 `actions: read` 核实审批、`contents: write` 发布。`repo-add --include-sigs` 将包签名嵌入数据库，数据库和包另有独立签名。签名能验证来源与完整性，闭源程序本身的行为仍需独立评估。
 
 <details>
@@ -189,8 +192,8 @@ sudo pacman -Rns authorwrite-bin
 (
   set -euo pipefail
   actionlint .github/workflows/*.yml
-  shellcheck download.sh scripts/*.sh tests/*.sh
-  for f in PKGBUILD download.sh scripts/*.sh tests/*.sh; do bash -n "$f"; done
+  shellcheck download.sh authorwrite-compat scripts/*.sh tests/*.sh
+  for f in PKGBUILD download.sh authorwrite-compat scripts/*.sh tests/*.sh; do bash -n "$f"; done
   git diff --check
   makepkg --printsrcinfo | diff -u .SRCINFO -
   bash scripts/build-package.sh

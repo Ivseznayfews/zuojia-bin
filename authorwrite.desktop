@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=作家助手
+Name[en]=AuthorWrite
+Comment=使用阅文作家助手创作和管理作品
+Comment[en]=Write and manage your books with AuthorWrite
+Exec=/usr/bin/authorwrite-compat %U
+Icon=authorwrite
+Terminal=false
+StartupWMClass=作家助手
+StartupNotify=false
+MimeType=x-scheme-handler/authorwrite;
+Categories=Office;

@@ -71,6 +71,10 @@ unset REPO_SIGNING_PASSPHRASE
 cat > "$stage/RELEASE-NOTES.md" <<NOTES
 # AuthorWrite $pkgver-$pkgrel (Arch Linux x86_64)
 
+This package contains the unofficial launcher. On first use of each version it downloads the client directly from Yuewen and checks its pinned SHA-256. Run \`authorwrite-prepare\` as a normal user to download in advance.
+
+本包仅提供非官方安装器和启动入口。每个版本首次使用时从阅文官网下载客户端并核对 SHA-256。可用普通用户运行 \`authorwrite-prepare\` 提前下载。
+
 - Package \`$pkg\`
 - Package SHA-256 \`$checksum\`
 - [Source commit $commit](https://github.com/Ivseznayfews/zuojia-bin/commit/$commit)

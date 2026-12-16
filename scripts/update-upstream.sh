@@ -30,7 +30,7 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/scripts"
-cp PKGBUILD download.sh "$work/"
+cp PKGBUILD download.sh authorwrite.py authorwrite-compat authorwrite.desktop authorwrite.svg "$work/"
 cp scripts/{build-package.sh,verify-package.py} "$work/scripts/"
 GITHUB_SHA="${GITHUB_SHA:-$(git rev-parse HEAD)}"
 export GITHUB_SHA
@@ -98,12 +98,12 @@ if not match:
 body = match.group(1)
 hashes = list(re.finditer(r"'[0-9a-f]{64}'", body))
 
-if len(hashes) != 2:
+if len(hashes) != 6:
     raise SystemExit(
-        f"ERROR: Expected two SHA-256 entries, found {len(hashes)}."
+        f"ERROR: Expected six SHA-256 entries, found {len(hashes)}."
     )
 
-target = hashes[1]
+target = hashes[-1]
 
 body = (
     body[:target.start()]
