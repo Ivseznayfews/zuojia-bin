@@ -27,3 +27,15 @@ Thumbs.db
 # Local CI artifacts
 /authorwrite-bin-build-*.zip
 /test-build/
+
+# Pacman repository build output
+/dist/
+/build-artifact/
+/.authorwrite-build.*/
+/.authorwrite-sign.*/
+/.repo-work/
+
+# Never commit local signing-key exports
+/authorwrite-repo-secret.asc
+/authorwrite-repo-private.asc
+*.private.asc
