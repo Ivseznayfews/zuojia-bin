@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ -v REPO_SIGNING_KEY || -v REPO_SIGNING_PASSPHRASE || -v REPO_SIGNING_FINGERPRINT ]]; then
+    echo 'ERROR: Do not run the updater with signing credentials.' >&2
+    exit 1
+fi
+
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
@@ -13,6 +18,7 @@ fi
 
 current_version="$(sed -nE 's/^pkgver=([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' PKGBUILD | head -n1)"
 
+[[ -n "$current_version" ]] || { echo "ERROR: Invalid PKGBUILD version." >&2; exit 1; }
 comparison="$(vercmp "$latest_version" "$current_version")"
 
 if (( comparison <= 0 )); then
@@ -20,19 +26,32 @@ if (( comparison <= 0 )); then
     exit 0
 fi
 
+# Keep caches and the checkout untouched until the candidate has passed a full build.
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/scripts"
+cp PKGBUILD download.sh "$work/"
+cp scripts/{build-package.sh,verify-package.py} "$work/scripts/"
+GITHUB_SHA="${GITHUB_SHA:-$(git rev-parse HEAD)}"
+export GITHUB_SHA
+cd "$work"
 deb_name="authorwrite_${latest_version}_amd64.deb"
-deb_path="$ROOT_DIR/$deb_name"
-
-trap 'rm -f "$deb_path"' EXIT
+deb_path="$work/$deb_name"
 
 echo "Downloading official package: $deb_name"
-
-bash "$ROOT_DIR/download.sh" \
-    "authorwrite://$deb_name" \
-    "$deb_path"
-
-# Verify Debian archive structure.
-ar t "$deb_path" | grep -Fx 'data.tar.xz' >/dev/null
+bash ./download.sh "authorwrite://$deb_name" "$deb_path"
+members="$(ar t "$deb_path")"
+[[ "$members" == $'debian-binary\ncontrol.tar.xz\ndata.tar.xz' ]] || {
+    echo 'ERROR: Unexpected Debian archive layout. Review upstream changes.' >&2
+    exit 1
+}
+control="$(ar p "$deb_path" control.tar.xz | bsdtar -xOf - ./control)"
+for expected in "Package: authorwrite" "Version: $latest_version" "Architecture: amd64"; do
+    [[ "$(grep "^${expected%%:*}:" <<< "$control")" == "$expected" ]] || {
+        echo "ERROR: Unexpected DEB metadata, expected $expected." >&2
+        exit 1
+    }
+done
 
 # Calculate SHA-256 of the downloaded installer.
 deb_sha256="$(sha256sum "$deb_path" | awk '{print $1}')"
@@ -107,50 +126,8 @@ PY
 echo "Regenerating .SRCINFO..."
 makepkg --printsrcinfo > .SRCINFO
 
-# Build package.
-echo "Building Arch Linux package..."
-makepkg --noconfirm --nodeps
-
-# Verify generated package.
-pkg_file="./authorwrite-bin-${latest_version}-1-x86_64.pkg.tar.zst"
-
-if [[ ! -f "$pkg_file" ]]; then
-    echo "ERROR: Expected package was not generated." >&2
-    exit 1
-fi
-
-pacman -Qip "$pkg_file" >/dev/null
-
-bsdtar -tf "$pkg_file" | grep -Fx 'usr/bin/authorwrite' >/dev/null
-bsdtar -tf "$pkg_file" | grep -Fx 'usr/bin/authorwrite-compat' >/dev/null
-
-desktop_entries="$(bsdtar -tf "$pkg_file" | awk '/^usr\/share\/applications\/[^/]+\.desktop$/ { print }')"
-
-if [[ -z "$desktop_entries" ]]; then
-    echo "ERROR: No desktop entry found in package." >&2
-    exit 1
-fi
-
-desktop_ok=0
-while IFS= read -r desktop; do
-    if bsdtar -xOf "$pkg_file" "$desktop" \
-        | grep -F 'Exec=/usr/bin/authorwrite-compat %U' >/dev/null; then
-        desktop_ok=1
-        break
-    fi
-done <<< "$desktop_entries"
-
-if (( desktop_ok != 1 )); then
-    echo "ERROR: No desktop entry points to the compatibility launcher." >&2
-    exit 1
-fi
-
-grep -Fq "pkgver = $latest_version" .SRCINFO
-grep -Fq "pkgrel = 1" .SRCINFO
-
-echo "=================================="
-echo "BUILD SUCCESS"
-echo "AuthorWrite version: $latest_version"
-echo "Package: $pkg_file"
-echo "PKGBUILD and .SRCINFO verified."
-echo "=================================="
+bash scripts/build-package.sh
+jq -e --arg version "$latest_version" '.pkgver == $version and .pkgrel == "1"' \
+    build-artifact/manifest.json >/dev/null
+cp PKGBUILD .SRCINFO "$ROOT_DIR/"
+echo "Verified AuthorWrite $latest_version-1. Review PKGBUILD and .SRCINFO before merging."

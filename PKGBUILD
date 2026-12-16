@@ -71,7 +71,7 @@ source=(
 noextract=("authorwrite_${pkgver}_amd64.deb")
 
 sha256sums=(
-    '0ffcf24db146f2756b363f03380e94c0cd215bcbe47c419f75fe5077c0330222'
+    '74cc4809e2b5213414f1cc993d4cf45032a919fa2c3c54ab7c2ec0dbfbe0565d'
     'b4affcd66059f6aa84a47d6791ecfa6b6bcb60167047a4cf83879a98867cdad8'
 )
 
