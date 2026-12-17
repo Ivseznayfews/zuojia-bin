@@ -5,7 +5,7 @@
 Use `sudo pacman -Syu` to update [Yuewen AuthorWrite](https://zuojia.write.qq.com/). The community package `authorwrite-bin` installs a launcher, a version number and a checksum. On first use of each version, the launcher downloads the Linux client from Yuewen and verifies its SHA-256. Later launches work offline.
 
 > [!IMPORTANT]
-> **Before adding this repository**, check that the [latest release](https://github.com/Ivseznayfews/zuojia-bin/releases/latest) includes `authorwrite.db`, signatures and a public key. Independently verify the full primary fingerprint. If no release is available, [build locally](#build-locally). An unavailable repository can interrupt system upgrades.
+> **The signed repository is live.** [Release 5.24.0-6](https://github.com/Ivseznayfews/zuojia-bin/releases/tag/authorwrite-5.24.0-6) passed installation and upgrade tests using public downloads. Independently verify the full primary fingerprint before following [repository installation](#repository-installation). If you cannot verify the fingerprint, [build locally](#build-locally).
 
 [Repository installation](#repository-installation) · [Updates](#updates) · [Build locally](#build-locally) · [Launch and input methods](#launch-and-input-methods) · [Troubleshooting](#troubleshooting) · [Maintenance](#maintenance-and-releases)
 
@@ -47,9 +47,13 @@ Check the clock and ensure the Pacman keyring is initialized. Run this block in 
   [[ "$actual" == "$expected" ]] || { echo 'Fingerprint mismatch' >&2; exit 1; }
   gpg --batch --no-autostart --import "$keydir/repo.asc"
   gpg --batch --armor --export "$expected" > "$keydir/verified.asc"
+  umask 022
   sudo pacman-key --add "$keydir/verified.asc"
   sudo pacman-key --finger "$expected"
   sudo pacman-key --lsign-key "$expected"
+  curl -qfsSL --proto '=https' "$base/authorwrite.db" -o "$keydir/authorwrite.db"
+  curl -qfsSL --proto '=https' "$base/authorwrite.db.sig" -o "$keydir/authorwrite.db.sig"
+  pacman-key --verify "$keydir/authorwrite.db.sig" "$keydir/authorwrite.db"
 )
 ```
 
@@ -86,7 +90,9 @@ Open AuthorWrite from the application menu. To prepare for offline use, run `aut
 sudo pacman -Syu
 ```
 
-GitHub checks Yuewen hourly. Pacman offers the new package after a maintainer reviews the update, merges it and approves signing. On first use after an update, the launcher downloads the client matching the digest in the signed package. A `pkgrel` change alone does not require downloading an unchanged DEB again. No background service runs. Avoid [partial upgrades](https://wiki.archlinux.org/title/System_maintenance#Partial_upgrades_are_unsupported).
+GitHub schedules an hourly check of Yuewen. Runs may be delayed. See the [monitor history](https://github.com/Ivseznayfews/zuojia-bin/actions/workflows/upstream-check.yml). Pacman offers the new package after a maintainer reviews the update, merges it and approves signing.
+
+On first use after an update, the launcher downloads the client matching the digest in the signed package. A `pkgrel` change alone does not require downloading an unchanged DEB again. No background service runs. Avoid [partial upgrades](https://wiki.archlinux.org/title/System_maintenance#Partial_upgrades_are_unsupported).
 
 **For local builds**, run `git pull --ff-only` in a clean checkout. Review the updated recipe and downloader before running `makepkg -si` again. To compare the upstream, repository and installed versions, use these independent queries.
 
@@ -134,7 +140,7 @@ Use an ordinary user for installation of the client and desktop launches. The in
 
 | Symptom | What to check |
 |---|---|
-| `authorwrite.db` returns 404 | Check that the [latest release](https://github.com/Ivseznayfews/zuojia-bin/releases/latest) includes the database and signature. If you added the repository before launch, remove its section and rerun a full upgrade. |
+| `authorwrite.db` returns 404 | Check the configured URL and the database and signature in the [latest release](https://github.com/Ivseznayfews/zuojia-bin/releases/latest). If the repository stays unavailable, temporarily comment out the entire `[authorwrite]` section and run a full system upgrade. Re-enable it after recovery. |
 | Yuewen lists a newer version | Compare the official version, [update PRs](https://github.com/Ivseznayfews/zuojia-bin/pulls) and [release runs](https://github.com/Ivseznayfews/zuojia-bin/actions/workflows/publish-pacman-repo.yml). Pacman offers the previous version while review or signing is pending. |
 | Unknown key, untrusted signer or bad signature | Check the clock, full primary fingerprint, expiry, repository URL and signature files. Keep verification enabled and verify replacement keys independently. |
 | Failed download or checksum mismatch | Run `authorwrite-prepare` in a terminal to see the error. Yuewen may already serve a newer version. Run `sudo pacman -Syu` and check pending reviews, or supply a DEB matching the current signed package. Keep verification enabled. |
@@ -175,7 +181,7 @@ Removal leaves manuscripts, per-user clients, repository settings and key trust 
 2. A maintainer reviews the source, recipe and [build checks](.github/workflows/package-build-test.yml), then merges manually. Changes to `PKGBUILD` or `.SRCINFO` on `main` trigger a fresh unsigned build in the [release workflow](.github/workflows/publish-pacman-repo.yml).
 3. When publishing is enabled and approved, a separate job signs offline. The publisher compares the names, sizes, upload states and digests of all 10 draft assets before promoting the release to Latest and downloading each asset again.
 
-Follow the [first-release checklist](docs/release-readiness.en.md#before-going-live). Leave `ENABLE_PACMAN_REPO` disabled for a `publish=false` run. Set up a protected environment, reviewers and an independent fingerprint channel before enabling production signing. Never replace a published tag. Increment `pkgrel` if the installed files change at the same upstream version.
+See the [release verification record and checklist](docs/release-readiness.en.md). Maintainers can run `publish=false` for an unsigned build. Never replace a published tag. Increment `pkgrel` if the installed files change at the same upstream version.
 
 ### Build and trust boundaries
 

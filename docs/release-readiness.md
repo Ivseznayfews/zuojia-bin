@@ -2,7 +2,11 @@
 
 **简体中文** · [English](release-readiness.en.md) · [返回安装文档](../README.md)
 
-**发布状态** · 启用前检查 [Latest](https://github.com/Ivseznayfews/zuojia-bin/releases/latest) 和[客户端数据库](https://github.com/Ivseznayfews/zuojia-bin/releases/latest/download/authorwrite.db)。构建通过后，还要验证公开下载和客户端验签。
+**首次上线验收通过** · 2026-12-17（北京时间）· [5.24.0-6](https://github.com/Ivseznayfews/zuojia-bin/releases/tag/authorwrite-5.24.0-6) · [发布提交 13adfa2](https://github.com/Ivseznayfews/zuojia-bin/commit/13adfa2933412d4fedae1a9f36a2014ffac14eb5)
+
+- [试运行](https://github.com/Ivseznayfews/zuojia-bin/actions/runs/49858619304)跳过了签名。[正式运行](https://github.com/Ivseznayfews/zuojia-bin/actions/runs/49859141410)获人工批准后发布了 10 个文件。从公网下载后，按签名密钥生成时留存的完整指纹核验了公钥、三份签名和数据库中的包签名。安装器与审核的构建产物逐字节一致。
+- 在独立的 Pacman 根目录和密钥环中，使用原来已安装的 `5.24.0-5` 文件和依赖记录副本，从 GitHub 的 [Latest](https://github.com/Ivseznayfews/zuojia-bin/releases/latest) 执行 `-Syu` 升至 `5.24.0-6`。再次升级无变更。卸载后重新安装成功，完整性检查为 18 个条目、0 个改动。断网桌面测试通过。
+- [定时检查](https://github.com/Ivseznayfews/zuojia-bin/actions/runs/49931641004)确认官网为 `5.24.0`，配方和公开仓库均为 `5.24.0-6`，未重复创建 PR。真实的下一次上游版本变更仍需在发生后核实。
 
 [首次上线前](#首次上线前) · [版本流转](#版本流转) · [公开下载复验](#公开下载复验) · [回退与故障处理](#回退与故障处理) · [本地验证记录](#本地验证记录)
 
@@ -82,7 +86,7 @@ SHA256SUMS
 RELEASE-NOTES.md
 ```
 
-在已审核的发布提交根目录中运行以下命令。输入独立确认的完整主密钥指纹。它会临时下载一整套资产，核对包、数据库、签名、摘要和源码提交，不修改系统密钥环或数据库。若 Latest 已切换，请先核对当前检出的提交。
+在仓库根目录运行以下命令，确保本地已有经审核的发布 Tag，且 `.SRCINFO` 对应 Latest。输入独立确认的完整主密钥指纹。脚本临时下载一整套资产，核对包、数据库、签名、摘要和发布提交，不修改系统密钥环或数据库。
 
 ```bash
 (
@@ -103,7 +107,8 @@ RELEASE-NOTES.md
     curl -qfsSL --proto '=https' --connect-timeout 15 --max-time 900 "$base/$name" -o "$dir/$name"
   done
   bash scripts/verify-release.sh "$dir" "$expected"
-  sha="$(git rev-parse HEAD)"
+  sha="$(git rev-parse --verify "refs/tags/authorwrite-$version^{commit}")"
+  git diff --exit-code "$sha" -- .SRCINFO
   grep -Fx -- "- [Source commit $sha](https://github.com/Ivseznayfews/zuojia-bin/commit/$sha)" \
     "$dir/RELEASE-NOTES.md"
 )

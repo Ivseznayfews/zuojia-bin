@@ -5,7 +5,7 @@
 `authorwrite-bin` 让你用 `sudo pacman -Syu` 更新[阅文作家助手](https://zuojia.write.qq.com/)。Pacman 安装社区维护的启动器、版本号和校验值。每个新版首次打开时，启动器从阅文官网下载 Linux 客户端，验证 SHA-256 后再运行。之后可离线启动。
 
 > [!IMPORTANT]
-> **首次配置前**，确认[最新发布](https://github.com/Ivseznayfews/zuojia-bin/releases/latest)包含 `authorwrite.db`、签名和公钥，并通过独立渠道核实主密钥完整指纹。若尚未发布，请先用[本地构建](#本地构建)。添加不可用的软件源会影响系统更新。
+> **签名仓库已上线。** [首次发布 5.24.0-6](https://github.com/Ivseznayfews/zuojia-bin/releases/tag/authorwrite-5.24.0-6) 已通过公网安装和升级验证。首次接入前请通过独立渠道核实主密钥完整指纹，再按[仓库安装](#仓库安装)操作。无法核实指纹时可用[本地构建](#本地构建)。
 
 [仓库安装](#仓库安装) · [日常更新](#日常更新) · [本地构建](#本地构建) · [启动与输入法](#启动与输入法) · [故障排查](#故障排查) · [维护与发布](#维护与发布)
 
@@ -47,9 +47,13 @@
   [[ "$actual" == "$expected" ]] || { echo '指纹不匹配' >&2; exit 1; }
   gpg --batch --no-autostart --import "$keydir/repo.asc"
   gpg --batch --armor --export "$expected" > "$keydir/verified.asc"
+  umask 022
   sudo pacman-key --add "$keydir/verified.asc"
   sudo pacman-key --finger "$expected"
   sudo pacman-key --lsign-key "$expected"
+  curl -qfsSL --proto '=https' "$base/authorwrite.db" -o "$keydir/authorwrite.db"
+  curl -qfsSL --proto '=https' "$base/authorwrite.db.sig" -o "$keydir/authorwrite.db.sig"
+  pacman-key --verify "$keydir/authorwrite.db.sig" "$keydir/authorwrite.db"
 )
 ```
 
@@ -86,7 +90,9 @@ pacman -Qi authorwrite-bin
 sudo pacman -Syu
 ```
 
-GitHub 每小时检查官网。维护者审核、合并并批准签名后，Pacman 才会收到新版。升级后第一次打开时，启动器下载与签名包内摘要匹配的客户端。单独变更 `pkgrel` 且 DEB 内容相同时，无需重下。没有后台更新服务。请避免[不完整升级](https://wiki.archlinux.org/title/System_maintenance#Partial_upgrades_are_unsupported)。
+GitHub 计划每小时检查一次官网，实际时间可能延迟。可查看[最近的检查记录](https://github.com/Ivseznayfews/zuojia-bin/actions/workflows/upstream-check.yml)。维护者审核、合并并批准签名后，Pacman 才会收到新版。
+
+升级后第一次打开时，启动器下载与签名包内摘要匹配的客户端。单独变更 `pkgrel` 且 DEB 内容相同时，无需重下。没有后台更新服务。请避免[不完整升级](https://wiki.archlinux.org/title/System_maintenance#Partial_upgrades_are_unsupported)。
 
 **仍使用本地构建**时，在没有本地改动的源码目录中执行 `git pull --ff-only`，检查配方与下载器变更后再运行 `makepkg -si`。只想了解官网、仓库和已安装版本时，可以分别查询。
 
@@ -134,7 +140,7 @@ pacman -Q authorwrite-bin
 
 | 现象 | 先检查什么 |
 |---|---|
-| `authorwrite.db` 返回 404 | 确认[最新正式发布](https://github.com/Ivseznayfews/zuojia-bin/releases/latest)已提供数据库及签名。若过早添加了尚未上线的仓库，移除这段配置后再做完整系统升级。 |
+| `authorwrite.db` 返回 404 | 核对软件源地址及[最新正式发布](https://github.com/Ivseznayfews/zuojia-bin/releases/latest)中的数据库和签名。若软件源持续不可用，可暂时注释整个 `[authorwrite]` 段，再执行完整系统升级。恢复后再启用该段。 |
 | 官网有新版，Pacman 没有 | 比较官网、[更新 PR](https://github.com/Ivseznayfews/zuojia-bin/pulls)和[发布任务](https://github.com/Ivseznayfews/zuojia-bin/actions/workflows/publish-pacman-repo.yml)。还在审核或签名时，旧版仍是仓库可用版本。 |
 | 密钥未知、未受信或签名失败 | 检查时钟、完整主密钥指纹、密钥有效期、仓库地址和签名文件。不要降低验签要求或盲目信任新密钥。 |
 | 下载失败或摘要不匹配 | 在终端运行 `authorwrite-prepare` 查看错误。官网可能已切换版本。先运行 `sudo pacman -Syu` 并检查审核进度，或提供与当前签名包匹配的本地 DEB。不要绕过校验。 |
@@ -175,7 +181,7 @@ sudo pacman -Rns authorwrite-bin
 2. 维护者审查来源、配方和[构建测试](.github/workflows/package-build-test.yml)，手动合并。`main` 上的 `PKGBUILD` 或 `.SRCINFO` 变更触发[发布工作流](.github/workflows/publish-pacman-repo.yml)，重新构建未签名包。
 3. 启用发布且通过人工审批后，独立任务在断网环境签名。发布脚本检查草稿中全部 10 个文件的名称、大小、上传状态和摘要，再设为 Latest 并逐项回读。
 
-首次启用请按[发布检查清单](docs/release-readiness.md#首次上线前)执行。先保持 `ENABLE_PACMAN_REPO` 关闭并运行 `publish=false`，确认受保护环境、审核人和独立指纹渠道就绪后再启用正式签名。已发布的 Tag 不覆盖。上游版本相同但安装内容有变时递增 `pkgrel`。
+查看[发布验收记录与检查清单](docs/release-readiness.md)。维护者可用 `publish=false` 单独测试构建。已发布的 Tag 不覆盖。上游版本相同但安装内容有变时递增 `pkgrel`。
 
 ### 构建与信任边界
 
