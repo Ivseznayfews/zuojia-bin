@@ -2,7 +2,11 @@
 
 [简体中文](release-readiness.md) · **English** · [Installation guide](../README.en.md)
 
-**Release status** · Check [Latest](https://github.com/Ivseznayfews/zuojia-bin/releases/latest) and the [client database](https://github.com/Ivseznayfews/zuojia-bin/releases/latest/download/authorwrite.db) before enabling the repository. A successful build alone does not establish that Pacman can use it.
+**First release verified** · 2026-12-17 (UTC+8) · [5.24.0-6](https://github.com/Ivseznayfews/zuojia-bin/releases/tag/authorwrite-5.24.0-6) · [Release commit 13adfa2](https://github.com/Ivseznayfews/zuojia-bin/commit/13adfa2933412d4fedae1a9f36a2014ffac14eb5)
+
+- The [dry run](https://github.com/Ivseznayfews/zuojia-bin/actions/runs/49858619304) skipped signing. The [approved release](https://github.com/Ivseznayfews/zuojia-bin/actions/runs/49859141410) published ten files. The downloaded public key, three signatures and embedded package signature were verified against the original primary fingerprint saved at key generation. The downloaded installer matched the reviewed artifact byte for byte.
+- A separate Pacman root and keyring used a copy of the installed `5.24.0-5` files and dependency records. A real `-Syu` upgraded the client to `5.24.0-6` from GitHub [Latest](https://github.com/Ivseznayfews/zuojia-bin/releases/latest). A second upgrade found no changes. Removal and reinstallation passed with 18 entries and zero changes. The desktop entry launched offline.
+- A [scheduled check](https://github.com/Ivseznayfews/zuojia-bin/actions/runs/49931641004) found `5.24.0` upstream and `5.24.0-6` in both the recipe and the public database. It opened no duplicate PR. The next real upstream version change remains to be observed.
 
 [Before going live](#before-going-live) · [Update flow](#update-flow) · [Verify public downloads](#verify-public-downloads) · [Recovery](#recovery) · [Local test results](#local-test-results)
 
@@ -82,7 +86,7 @@ SHA256SUMS
 RELEASE-NOTES.md
 ```
 
-Run this from the root of the reviewed release commit. Enter the full primary fingerprint verified independently. It downloads one bundle into temporary storage and checks the package, databases, signatures, digests and source commit. It leaves system trust and databases intact. If Latest has moved, recheck the commit first.
+Run this from the repository root with the reviewed release tag available locally and `.SRCINFO` matching Latest. Enter the independently verified full primary fingerprint. The check downloads a temporary bundle and verifies the package, databases, signatures, digests and release commit. It leaves system trust and databases intact.
 
 ```bash
 (
@@ -103,7 +107,8 @@ Run this from the root of the reviewed release commit. Enter the full primary fi
     curl -qfsSL --proto '=https' --connect-timeout 15 --max-time 900 "$base/$name" -o "$dir/$name"
   done
   bash scripts/verify-release.sh "$dir" "$expected"
-  sha="$(git rev-parse HEAD)"
+  sha="$(git rev-parse --verify "refs/tags/authorwrite-$version^{commit}")"
+  git diff --exit-code "$sha" -- .SRCINFO
   grep -Fx -- "- [Source commit $sha](https://github.com/Ivseznayfews/zuojia-bin/commit/$sha)" \
     "$dir/RELEASE-NOTES.md"
 )
