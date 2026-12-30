@@ -1,8 +1,8 @@
 # Maintainer: Ivseznayfews
 
 pkgname=authorwrite-bin
-pkgver=5.24.0
-pkgrel=6
+pkgver=5.27.0
+pkgrel=1
 pkgdesc="Unofficial AuthorWrite launcher that downloads the verified client from Yuewen"
 arch=('x86_64')
 url="https://zuojia.write.qq.com/"
@@ -77,7 +77,7 @@ sha256sums=(
     'ac50d16b58546b7841cf39e5c960136f969d0f3287a260b9b8bbbcb0ab34b47f'
     'a3c184b195ddea7f4710bab1ea0b024f4af4df0e6a995c1ac2a1230dfa394937'
     '05c14cd02da9f547bb36005b511280e1a63be21ba6e32d900155c62d44f1c124'
-    'b4affcd66059f6aa84a47d6791ecfa6b6bcb60167047a4cf83879a98867cdad8'
+    '5e8faa52f626dec68ec165822ea1a86fedfdf541b918b192a7959f0aa8d12c75'
 )
 
 check() {
